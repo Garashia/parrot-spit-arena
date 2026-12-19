@@ -77,6 +77,37 @@ export function synthesizeSound(name) {
       splash(.029, .104, high ? 6700 : 4600, 1600, .25);
       break;
     }
+    case 'burst':
+      // A forceful compressed burst. Wet pop, tightly packed low partials,
+      // then the fast bright whistle of a single concentrated shot.
+      splash(0, .105, 6700, 740, .72, .0045, 3.2, .85);
+      sweep(.003, .095, 520, 137, .42, .0028, 2.3, .2);
+      drop(.032, 693, .23, .11);
+      splash(.026, .115, 7700, 1450, .39, .007, 2.3, 1.34);
+      break;
+    case 'fan':
+      // One broad spray and three distinctly pitched splatters. Do not
+      // make each simulated droplet into its own full-volume sound.
+      splash(0, .23, 2500, 440, .59, .011, 2.6, .81);
+      sweep(.004, .078, 410, 230, .20, .005, 2.7);
+      for (const [at, pitch] of [[.026, 820], [.06, 530], [.095, 1090], [.119, 680]]) {
+        drop(at, pitch, .17, .1);
+        splash(at, .065, 4600, 1400, .13, .005, 2.6, 1.1);
+      }
+      break;
+    case 'rain':
+      // A short rising lob followed by a staggered sequence of round
+      // water beads. The pitch brightens as the stream disperses upwards.
+      splash(0, .19, 990, 2900, .33, .021, 2.5, 1.15);
+      sweep(.007, .14, 215, 610, .24, .01, 3.1);
+      for (const [at, pitch, volume] of [
+        [.024, 470, .24], [.093, 620, .22], [.158, 785, .20],
+        [.24, 930, .17], [.322, 680, .14],
+      ]) {
+        drop(at, pitch, volume, .11);
+        splash(at + .013, .07, 3920, 1110, .13, .006);
+      }
+      break;
     case 'hit':
       // The droplet bursts on impact, with a short wet slap and small splatter.
       splash(0, .128, 4700, 450, .73, .0035, 2.3);
@@ -98,6 +129,17 @@ export function synthesizeSound(name) {
     case 'jump':
       splash(0, .105, 750, 3600, .14, .025, 2.4);
       sweep(.02, .095, 220, 390, .09);
+      break;
+    case 'takeoff':
+      // A single soft feather rush. Sustained flight is intentionally quiet.
+      splash(0, .16, 1050, 260, .35, .023, 2.2, .8);
+      splash(.067, .17, 1850, 510, .25, .019, 2.4);
+      sweep(.046, .145, 320, 650, .075, .029, 2.1);
+      break;
+    case 'dry':
+      // Empty bill click: deliberately quiet when saliva is depleted.
+      splash(0, .075, 3800, 1100, .25, .003, 3.4);
+      sweep(.003, .063, 495, 300, .13);
       break;
     case 'charge':
       splash(0, .15, 2200, 560, .17, .04, 1.7);
@@ -137,6 +179,7 @@ export function synthesizeSound(name) {
 
 const INTERVAL = {
   spit:.055, spitLow:.055, spitHigh:.055, hit:.075, block:.06,
+  burst:.085, fan:.17, rain:.44, takeoff:.18, dry:.28,
   clash:.09, jump:.09, charge:.16, ko:.42, round:.25, roundEnd:.2,
   select:.075, win:.48,
 };
@@ -144,9 +187,13 @@ const PRIORITY = {ko:8, win:8, round:6, roundEnd:6, hit:4, clash:3, block:3};
 
 function cue(event) {
   if (typeof event === 'string') return event;
+  if (event?.type === 'special' && ['burst','fan','rain'].includes(event.kind)) return event.kind;
+  if (event?.type === 'jump') return 'takeoff';
+  if (event?.type === 'nometer') return 'dry';
   if (event?.type === 'spit') {
     if (event.kind === 'high') return 'spitHigh';
     if (event.kind === 'low') return 'spitLow';
+    if (['burst','fan','rain'].includes(event.kind)) return event.kind;
   }
   return event?.type;
 }
@@ -186,16 +233,18 @@ export function createSoundMixer(context) {
   }
   function play(name, delay = 0) {
     if (!enabled || !Object.hasOwn(INTERVAL, name)) return false;
-    if (active.size >= 7) return false;
+    // Reserve two of seven voice slots for round/result sounds, even when
+    // overlapping projectile streams are already filling the audio mix.
+    if (active.size >= ((PRIORITY[name] || 0) >= 6 ? 7 : 5)) return false;
     const at = context.currentTime + delay;
-    // All trajectories share a cooldown so dense spit sequences remain clear.
+    // Each grouped attack has a cooldown long enough to cover its whole spray.
     const group = name.startsWith('spit') ? 'spit' : name;
     if (at - (last.get(group) ?? -Infinity) < INTERVAL[name]) return false;
     last.set(group, at);
     const src = context.createBufferSource(), gain = context.createGain();
     src.buffer = bufferFor(name);
     src.playbackRate.value = name === 'round' || name === 'win' ? 1 : variation[turn++ % variation.length];
-    gain.gain.value = (name === 'jump' || name === 'charge') ? .55 : .94;
+    gain.gain.value = (name === 'jump' || name === 'takeoff' || name === 'charge' || name === 'dry') ? .55 : .94;
     src.connect(gain); gain.connect(master);
     active.add(src);
     src.onended = () => {

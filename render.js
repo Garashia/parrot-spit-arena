@@ -44,21 +44,50 @@ function paletteFor(id){const key=typeof id==='object'?id?.id:id;return color[ke
 function sparkle(c,x,y,ink,size=2){
  pset(c,ink,x-size,y,size*2+1,1);pset(c,ink,x,y-size,1,size*2+1)
 }
-function drawBird(ctx,character,pose='idle',frame=0){
+// Three distinct swept feather silhouettes. The nearer wing sweeps backwards,
+// the far wing is foreshortened. Each keyframe is hand-shaped rather than
+// rotating one flat shape, so the upstroke and downstroke feel articulated.
+const wingFrames=[
+ [[-5,-25],[-13,-28],[-21,-34],[-28,-40],[-31,-41],[-32,-38],[-26,-31],[-33,-36],[-35,-35],[-34,-31],[-26,-25],[-34,-29],[-35,-26],[-29,-22],[-22,-18],[-14,-17],[-7,-20]],
+ [[-4,-25],[-14,-27],[-25,-28],[-35,-27],[-38,-25],[-35,-22],[-27,-21],[-35,-21],[-36,-18],[-32,-15],[-25,-15],[-31,-13],[-29,-10],[-22,-11],[-14,-14],[-8,-18]],
+ [[-4,-25],[-15,-24],[-22,-20],[-29,-12],[-33,-5],[-32,-1],[-28,-2],[-23,-11],[-26,-2],[-23,0],[-20,-4],[-16,-13],[-18,-6],[-14,-5],[-9,-12],[-6,-19]]
+];
+const farWingFrames=[
+ [[-1,-24],[5,-31],[12,-40],[17,-40],[18,-37],[14,-29],[19,-34],[22,-33],[19,-27],[11,-21],[2,-17]],
+ [[-1,-24],[7,-29],[20,-30],[29,-27],[29,-24],[21,-23],[28,-21],[27,-18],[17,-17],[10,-18],[1,-17]],
+ [[-1,-24],[7,-20],[16,-16],[24,-8],[24,-4],[20,-2],[15,-9],[20,-2],[17,0],[12,-4],[6,-12],[1,-18]]
+];
+function spreadWing(ctx,p,frame,far=false){
+ const n=[0,1,2,1][frame%4],points=(far?farWingFrames:wingFrames)[n],ax=far?2:-7,ay=-20;
+ const shrink=(sx,sy)=>points.map(([x,y])=>[ax+(x-ax)*sx,ay+(y-ay)*sy]);
+ poly(ctx,p.dark,points);
+ poly(ctx,far?p.deep:p.shade,shrink(.92,.84));
+ poly(ctx,far?p.wing:p.mid,shrink(.66,.67));
+ // Quills follow the tip of each primary feather through the pose.
+ for(const i of far?[3,7]:[4,8,11]){
+  const [x,y]=points[i];
+  const tipX=ax+(x-ax)*.89,tipY=ay+(y-ay)*.89;
+  line(ctx,p.deep,ax+(x-ax)*.29,ay+(y-ay)*.29,tipX,tipY);
+  if(!far)line(ctx,p.light,ax+(x-ax)*.38,ay+(y-ay)*.38-1,tipX,tipY-1);
+ }
+ if(!far){oval(ctx,p.mid,-9,-22,5,4);line(ctx,p.gleam,-13,-24,-8,-24)}
+}
+function drawBird(ctx,character,pose='idle',frame=0,airborne=false){
  const p=paletteFor(character),ko=pose==='ko';
  // Bird coordinates are relative to its claws. Plumage, face and feet have
  // independent shapes so anticipation, recoil and crouching remain readable.
  ctx.save();
  if(ko){ctx.translate(0,-14);ctx.scale(1,.62);ctx.rotate(Math.PI/2);ctx.translate(0,20)}
- const walk=pose==='walk',jump=pose==='jump',hit=pose==='hit',block=pose==='block',guard=pose==='guard'||block;
- const low=pose.startsWith('low'),crouch=pose==='crouch'||low;
+ const walk=pose==='walk',jump=airborne||pose==='fly'||pose==='jump',hit=pose==='hit',block=pose==='block',guard=pose==='guard'||block;
+ const fanLow=pose.startsWith('fanlow'),low=pose.startsWith('low')||fanLow,crouch=pose==='crouch'||(low&&!jump);
  const prepare=pose.endsWith('wind'),release=pose.endsWith('spit'),recover=pose.endsWith('cool');
- const high=pose.startsWith('high');
- const bob=walk?[0,-1,0,1][frame%4]:pose==='idle'&&frame%2?-1:0;
+ const rain=pose.startsWith('rain'),fan=pose.startsWith('fan'),burst=pose.startsWith('burst');
+ const high=pose.startsWith('high')||rain,special=rain||fan||burst;
+ const bob=jump?[0,1,0,-1][frame%4]:walk?[0,-1,0,1][frame%4]:pose==='idle'&&frame%2?-1:0;
  const lean=hit?-3:release?2:prepare?-2:walk?1:0;
- const backLeg=walk?[3,0,-3,0][frame%4]:jump?-2:-1;
- const frontLeg=walk?[-3,0,3,0][frame%4]:jump?3:2;
- const footY=jump?-3:0,bodyY=(crouch?6:0)+bob+(jump?-1:0);
+ const backLeg=jump?-3:walk?[3,0,-3,0][frame%4]:-1;
+ const frontLeg=jump?-2:walk?[-3,0,3,0][frame%4]:2;
+ const footY=jump?-4:0,bodyY=(crouch?6:0)+bob;
  function foot(x,advance,back){
   line(ctx,p.dark,x,-8,x+advance,-2+footY,3);
   line(ctx,p.foot,x,-8,x+advance,-2+footY,1);
@@ -71,12 +100,7 @@ function drawBird(ctx,character,pose='idle',frame=0){
  }
  foot(-5,backLeg,true);foot(4,frontLeg,false);
  ctx.save();ctx.translate(lean,bodyY);if(crouch)ctx.scale(1,.72);
- if(jump){
-  // Lifted feathers on an aerial dodge. Their tips move behind the body.
-  poly(ctx,p.dark,[[-8,-22],[-14,-24],[-25,-37],[-23,-40],[-17,-31],[-10,-33],[-5,-26]]);
-  poly(ctx,p.shade,[[-8,-23],[-14,-25],[-23,-36],[-23,-38],[-16,-30],[-10,-32],[-6,-26]]);
-  poly(ctx,p.mid,[[-12,-25],[-14,-28],[-19,-33],[-17,-28],[-10,-26]]);
- }
+ if(jump&&!ko)spreadWing(ctx,p,frame,true);
  // Tail feathers form a tapered stepped fan behind the rounded body.
  poly(ctx,p.dark,[[-7,-21],[-16,-15],[-22,-8],[-21,-6],[-9,-7],[-1,-15]]);
  poly(ctx,p.deep,[[-7,-20],[-14,-14],[-20,-8],[-15,-8],[-7,-12],[-2,-16]]);
@@ -90,6 +114,8 @@ function drawBird(ctx,character,pose='idle',frame=0){
  pset(ctx,p.gleam,5,-22,2,5);
  // Folded wing; partly unfurls on guard and impact. Line details are actual pixel feathers.
  const wy=guard?-5:jump?-3:0;
+ if(jump&&!ko)spreadWing(ctx,p,frame,false);
+ else{
  ctx.save();ctx.translate(guard?2:0,wy);
  poly(ctx,p.dark,[[-9,-26],[-4,-28],[3,-24],[4,-18],[1,-13],[-5,-11],[-10,-13],[-12,-18],[-11,-23]]);
  poly(ctx,p.wing,[[-8,-25],[-3,-27],[2,-23],[3,-18],[0,-14],[-5,-12],[-9,-14],[-11,-18],[-10,-22]]);
@@ -97,12 +123,14 @@ function drawBird(ctx,character,pose='idle',frame=0){
  poly(ctx,p.light,[[-8,-24],[-5,-25],[-2,-23],[-3,-20],[-6,-20],[-8,-21]]);
  line(ctx,p.deep,-10,-16,-6,-12);line(ctx,p.deep,-7,-17,-3,-13);line(ctx,p.mid,-9,-20,-7,-18);
  if(guard){line(ctx,p.mid,0,-25,3,-19,2);line(ctx,p.gleam,-1,-25,0,-23)}
- ctx.restore();ctx.restore();
+ ctx.restore();}
+ ctx.restore();
  // Head position changes enough to visually communicate a low or high attack.
- const hx=lean+(low?3:crouch?2:high?-1:prepare?-1:release?1:0)-4,hy=low?19:crouch?17:high?-3:prepare?-1:recover?1:0;
- ctx.save();ctx.translate(hx,hy+bob+(jump?-1:0));ctx.scale(.83,1);
+ const hx=lean+(low?3:crouch?2:high?-1:prepare?-1:release?1:0)-4,hy=fanLow?13:low?(jump?6:19):crouch?17:high?-3:prepare?-1:recover?1:0;
+ ctx.save();ctx.translate(hx,hy+bob);ctx.scale(.83,1);
  const crestRaised=release||prepare||guard||hit||jump;
- const cr=crouch?3:crestRaised?-3:recover?1:0;
+ // Raised feathers still fit the upper flight boundary at maximum altitude.
+ const cr=jump?4+(high?3:0):crouch?3:crestRaised?-3:recover?1:0;
  // Crest: distinctive hooked, feather-shaped silhouette with stepped tip.
  const crest=character==='rose'
  ? [[-6,-33],[-17,-33+cr],[-18,-39+cr],[-14,-43+cr],[-10,-43+cr],[-6,-40+cr],[0,-36],[5,-32]]
@@ -156,28 +184,38 @@ function drawBird(ctx,character,pose='idle',frame=0){
   line(ctx,p.gleam,10,-29,13,-28);pset(ctx,p.dark,9,-27,1,1);pset(ctx,p.deep,13,-23,2,1);
  }
  if(prepare) {
-  oval(ctx,p.dark,-1,-24,6,5);oval(ctx,p.mid,-1,-24,5,4);oval(ctx,p.cheek,1,-25,4,3);pset(ctx,p.gleam,-2,-26,2,2);
-  pset(ctx,'#e2f7ce',13,-24,2,2);
+  const puff=burst?2:special?1:0;
+  oval(ctx,p.dark,-1,-24,6+puff,5+puff);oval(ctx,p.mid,-1,-24,5+puff,4+puff);oval(ctx,p.cheek,1,-25,4+puff,3+puff);pset(ctx,p.gleam,-2,-26,2,2);
+  pset(ctx,special?'#fff3b6':'#e2f7ce',13,-24,2,2);
+  if(special){sparkle(ctx,16,-25,burst?'#ffe2a0':rain?'#ded4ff':'#c4fff7',2);}
  }
- if(release){line(ctx,'#8edbce',18,-24,23,-24,2);pset(ctx,'#f7fff3',21,-25,3,1)}
+ if(release){
+  line(ctx,burst?'#bff8e1':rain?'#c7c6ff':'#8edbce',18,-24,23,-24,burst?3:2);pset(ctx,'#f7fff3',21,-25,3,1);
+  if(fan){line(ctx,'#c5fff7',19,-24,24,-29);line(ctx,'#c5fff7',19,-24,24,-19)}
+  else if(rain)line(ctx,'#d9d4ff',19,-25,22,-33,2);
+  else if(low&&jump)line(ctx,'#c5fff7',19,-24,24,-21,2);
+ }
  ctx.restore();
  ctx.restore();
 }
-const starts={normal:10,low:15,high:21};
+const starts={normal:10,low:15,high:21,burst:14,fan:16,rain:22};
+const activeExtra={burst:12,fan:5,rain:20};
 function poseOf(f,t){
  const s=f.state??'idle',a=typeof f.attack==='string'?f.attack:f.attack?.kind;
+ const airborne=f.y>0&&s!=='ko', flap=airborne?Math.floor(t*16)%4:0;
  if(s==='attack'){
-  const kind=['normal','low','high'].includes(a)?a:'normal',n=f.stateFrame??0;
-  return [kind+(n<starts[kind]?'wind':n<starts[kind]+5?'spit':'cool'),0];
+  const kind=Object.hasOwn(starts,a)?a:'normal',n=f.stateFrame??0;
+  return [(kind==='fan'&&f.crouching&&!airborne?'fanlow':kind)+(n<starts[kind]?'wind':n<starts[kind]+(activeExtra[kind]??5)?'spit':'cool'),flap,airborne];
  }
+ if(airborne)return [s==='idle'||s==='walk'?'fly':s,flap,true];
  if(f.crouching&&(s==='guard'||s==='block'))return ['crouch',0];
  if(s==='walk')return [s,Math.floor(t*12)%4];
  if(s==='idle')return[s,Math.floor(t*3)%12===8?2:Math.floor(t*3)%2];
  return [s,0];
 }
-function makeSprite(character,pose,frame){
- const {c,ctx}=surface(66,66);
- ctx.translate(32,57);drawBird(ctx,character,pose,frame);return c;
+function makeSprite(character,pose,frame,airborne){
+ const {c,ctx}=surface(96,72);
+ ctx.translate(48,57);drawBird(ctx,character,pose,frame,airborne);return c;
 }
 function drawPortrait(canvas,id,face=1){
  // Compact portrait cards use the same sprite art as the actual duel.
@@ -297,25 +335,43 @@ function drawLandscape(ctx){
  }
 }
 function drawShot(ctx,p){
- const x=p.x/2,y=p.y/2,r=Math.max(2.5,(p.radius??5)/2);
- const face=Math.sign(p.vx||1),speed=Math.abs(p.vx||0);
- const kind=p.kind??'normal',large=kind==='high',low=kind==='low';
- const trail=large?10:clamp(Math.floor(speed*1.05),5,12);
+ const x=p.x/2,y=p.y/2,r=Math.max(1.7,(p.radius??5)/2);
  if(!Number.isFinite(x+y))return;
- line(ctx,'#285560',x-face*trail,y+(low?1:0),x-face,y,2);
- line(ctx,'#85d7cc',x-face*(trail-2),y,x-face*2,y,1);
- pset(ctx,'#ecfff1',x-face*(trail-2),y-1,2,1);
- if(large){
-  oval(ctx,'#1d3c4c',x,y,r+1.2,r+1.2);
-  oval(ctx,'#65b5b1',x,y,r,r);
-  oval(ctx,'#bfeadd',x-.5,y-.5,r-1,r-1);
-  pset(ctx,'#fffddf',x-2,y-2,2,2);
-  pset(ctx,'#eef9e9',x-face*7,y-3,2,2);
+ const vx=p.vx||0,vy=p.vy||0,speed=Math.hypot(vx,vy)||1,dx=vx/speed,dy=vy/speed;
+ const kind=p.kind??'normal',large=kind==='high',low=kind==='low',burst=kind==='burst',rain=kind==='rain',fan=kind==='fan';
+ const trail=burst?clamp(speed*1.06,11,23):rain?9:fan?5:large?10:clamp(Math.floor(speed*1.05),5,12);
+ const pt=(a,b)=>[x+a*dx-b*dy,y+a*dy+b*dx];
+ const streak=(col,a,b,c,d,w=1)=>line(ctx,col,...pt(a,b),...pt(c,d),w);
+ const shape=(col,pts)=>poly(ctx,col,pts.map(q=>pt(...q)));
+ const rim=rain?'#7266b6':fan?'#81c2e3':burst?'#76d8b0':low?'#94d2ad':'#79cbd0';
+ streak('#285560',-trail,0,-1,0,2);
+ streak(rim,-trail+2,0,-2,0);
+ streak('#ecfff1',-trail+2,-.6,-trail+3,-.6);
+ if(burst){
+  // Narrow, very fast droplets with three short wake streaks.
+  shape('#183b42',[[-8,0],[-3,-r-1],[r+3,-r],[r+5,0],[r+3,r],[-3,r+1]]);
+  shape('#72d9ba',[[-7,0],[-2,-r],[r+2,-r+.4],[r+4,0],[r+2,r-.4],[-2,r]]);
+  streak('#fff6c2',-3,0,r+3,0,2);
+  streak('#d9fff4',-trail,-3,-trail+5,-3);
+  streak('#b8ffe0',-trail-2,3,-trail+3,3);
+ }else if(large||rain){
+  if(rain){
+   shape('#242b4c',[[-r-4,0],[-r-1,-r],[r,-r-1],[r+2,0],[r,r+1],[-r-1,r]]);
+   shape('#a7adf9',[[-r-3,0],[-r,-r+.1],[r,-r],[r+1,0],[r,r],[-r,r]]);
+   shape('#e2e7ff',[[-r/2,-r+.6],[r-.6,-r+.6],[r+.3,-.5],[0,.8],[-r/2,-.1]]);
+  }else{
+   oval(ctx,'#1d3c4c',x,y,r+1.2,r+1.2);
+   oval(ctx,'#65b5b1',x,y,r,r);
+   oval(ctx,'#bfeadd',x-.5,y-.5,r-1,r-1);
+   pset(ctx,'#fffddf',x-2,y-2,2,2);
+  }
+  pset(ctx,rain?'#bfc9ff':'#eef9e9',...pt(-trail*.75,-3),2,2);
  }else{
-  poly(ctx,'#1b4351',[[x-face*5,y],[x-face,y-r-1],[x+face*r,y-r],[x+face*(r+1),y],[x+face*r,y+r],[x-face,y+r+1]]);
-  poly(ctx,low?'#94d2ad':'#79cbd0',[[x-face*4,y],[x-face,y-r],[x+face*(r-.2),y-1],[x+face*r,y+1],[x-face,y+r-.3]]);
-  pset(ctx,'#edfff2',x-face,y-1,Math.max(2,r),1);
-  pset(ctx,'#eef9e9',x+face*r-1,y,1,1);
+  const tail=fan?-3:-5;
+  shape('#1b4351',[[tail,0],[-1,-r-1],[r,-r],[r+1,0],[r,r],[-1,r+1]]);
+  shape(rim,[[tail+1,0],[-1,-r],[r-.2,-1],[r,1],[-1,r-.3]]);
+  streak('#edfff2',-.5,-.7,r-.5,-.7);
+  if(fan)pset(ctx,'#e3fbff',...pt(-tail*.25,-r-1));
  }
 }
 function shell(ctx,x,y,col='#68cdd2'){
@@ -333,18 +389,19 @@ export function makeRenderer(canvas){
  const sprites=new Map(),fx=[],rand=rng(2717);
  let anim=0,lastState=null;
  const reduced=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches;
- function sprite(id,pose,frame){
-  const k=typeof id==='object'?id?.id:id, key=[k,pose,frame].join(':');
-  if(!sprites.has(key))sprites.set(key,makeSprite(k,pose,frame));
+ function sprite(id,pose,frame,airborne){
+  const k=typeof id==='object'?id?.id:id, key=[k,pose,frame,airborne].join(':');
+  if(!sprites.has(key))sprites.set(key,makeSprite(k,pose,frame,airborne));
   return sprites.get(key)
  }
  function event(e){
-  if(!['spit','hit','block','clash','jump','ko'].includes(e.type))return;
+  if(!['spit','special','hit','block','clash','jump','takeoff','land','ko'].includes(e.type))return;
   const x=Number(e.x),y=Number(e.y);
   if(!Number.isFinite(x+y))return;
-  const type=e.type,amount=type==='hit'?14:type==='clash'?11:type==='block'?8:type==='ko'?18:type==='jump'?5:4;
-  const colors=type==='hit'||type==='ko'?['#fff2b1','#ffa26b','#fffcec','#91dccc']:type==='block'?['#6cd3d7','#b0f2ed','#e9ffff']:['#edfbed','#8ed8d1','#78b9b3'];
+  const type=e.type,amount=type==='special'?16:type==='hit'?14:type==='clash'?11:type==='block'?8:type==='ko'?18:['jump','takeoff','land'].includes(type)?5:4;
+  const colors=type==='special'?(e.kind==='rain'?['#e9e3ff','#a6aff9','#8d87d6']:e.kind==='burst'?['#fff1b3','#d0ffdf','#73d6bf']:['#e2fff7','#9bdeec','#69bfd4']):type==='hit'||type==='ko'?['#fff2b1','#ffa26b','#fffcec','#91dccc']:type==='block'?['#6cd3d7','#b0f2ed','#e9ffff']:['#edfbed','#8ed8d1','#78b9b3'];
   if(type==='clash'||type==='block'||type==='hit')fx.push({kind:'burst',type,x:x/2,y:y/2,t:.16,life:.16});
+  if(type==='special')fx.push({kind:'burst',type,x:x/2,y:y/2,t:.34,life:.34,ink:colors[0]});
   const n=reduced?Math.ceil(amount*.4):amount;
   for(let i=0;i<n;i++){
    const a=rand()*TAU,s=16+rand()*68,life=.16+rand()*.26;
@@ -376,21 +433,21 @@ export function makeRenderer(canvas){
   for(const [i,f] of fighters.entries()){
    const x=f.x/2,y=FLOOR-f.y/2;
    if(!Number.isFinite(x+y))continue;
-   const [pose,frame]=poseOf(f,(s.tick??0)/60);
+   const [pose,frame,airborne=false]=poseOf(f,(s.tick??0)/60);
    const face=f.facing===-1?-1:1,id=typeof f.character==='object'?f.character?.id:f.character;
    ctx.save();ctx.translate(Math.round(x),Math.round(y));ctx.scale(face,1);
-   const img=sprite(id,pose,frame);
+   const img=sprite(id,pose,frame,airborne);
    if(f.state==='hit'&&!reduced&&Math.floor(anim*26)%2===0){
      ctx.globalAlpha=.83;
    }
-   ctx.drawImage(img,-32,-57);ctx.globalAlpha=1;ctx.restore();
+   ctx.drawImage(img,-48,-57);ctx.globalAlpha=1;ctx.restore();
    // Small translucent guard marks, not an opaque force field.
    if(f.guarding||f.state==='block')shell(ctx,x+face*10,y-(f.crouching?12:22),f.state==='block'?'#e8ffdf':'#77baba');
   }
   for(const p of s?.projectiles??[])drawShot(ctx,p);
   for(const e of fx){
    if(e.kind==='burst'){
-    const progress=1-e.t/e.life,r=3+progress*12,ink=e.type==='hit'?'#ffe795':'#ccfff2';
+    const progress=1-e.t/e.life,r=3+progress*(e.type==='special'?20:12),ink=e.ink??(e.type==='hit'?'#ffe795':'#ccfff2');
     for(let i=0;i<8;i++){
      const a=i*Math.PI/4,rr=r*(i%2===0?1:.65);
      line(ctx,'#365763',e.x+Math.cos(a)*rr*.5,e.y+Math.sin(a)*rr*.5,e.x+Math.cos(a)*(rr+3),e.y+Math.sin(a)*(rr+3),2);

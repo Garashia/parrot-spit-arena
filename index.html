@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#131e27">
 <meta name="description" content="オウムだけの、ツバだけの、オリジナルのドット絵格闘ゲーム。">
 <title>唾拳 | SPIT ARENA</title>
-<link rel="stylesheet" href="./style.css?v=1">
+<link rel="stylesheet" href="./style.css?v=2">
 </head>
 <body>
 <main class="cabinet">
@@ -23,12 +23,14 @@
       <div class="side left">
         <div class="identity"><span class="sideTag">1P</span><b id="name1">キバタン</b></div>
         <div class="hp"><i id="hp1"></i></div>
+        <div class="spitMeter"><span>SP</span><div class="meterTrack" id="meterTrack1" role="meter" aria-label="必殺ツバゲージ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i id="meter1"></i></div><strong id="meterValue1">100</strong></div>
         <div class="ticks"><span id="wins1" aria-label="ラウンド勝利">◇ ◇</span><span id="status1"></span></div>
       </div>
       <div class="clock"><small id="round">ROUND 1</small><strong id="clock">60</strong></div>
       <div class="side right">
         <div class="identity"><b id="name2">クルマサカオウム</b><span id="oppoTag" class="sideTag">CPU</span></div>
         <div class="hp"><i id="hp2"></i></div>
+        <div class="spitMeter"><span>SP</span><div class="meterTrack" id="meterTrack2" role="meter" aria-label="必殺ツバゲージ" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><i id="meter2"></i></div><strong id="meterValue2">100</strong></div>
         <div class="ticks"><span id="status2"></span><span id="wins2" aria-label="ラウンド勝利">◇ ◇</span></div>
       </div>
     </div>
@@ -46,7 +48,7 @@
         </div>
       </div>
     </div>
-    <div class="lower"><span id="location">ステージ　熱帯の止まり木</span><span id="notice" role="status">3種類のツバで勝負！</span></div>
+    <div class="lower"><span id="location">ステージ　熱帯の止まり木</span><span id="notice" role="status">飛びながらツバで勝負！</span></div>
   </section>
   <section id="select" class="select" aria-label="対戦設定">
     <div class="sectionline"><h1>オウムを選べ！</h1><div class="pickSide"><button aria-pressed="true" data-side="0">1P</button><button aria-pressed="false" data-side="1">相手</button></div></div>
@@ -59,20 +61,26 @@
     </div>
   </section>
   <section id="controls" class="controls" aria-label="対戦操作" hidden>
-    <div class="pad" aria-label="移動操作">
-      <button data-key="up" class="up" aria-label="ジャンプ">▲<small>W / ↑</small></button>
-      <button data-key="left" class="left" aria-label="左に移動">◀<small>A / ←</small></button>
-      <button data-key="down" class="down" aria-label="しゃがむ">▼<small>S / ↓</small></button>
-      <button data-key="right" class="right" aria-label="右に移動">▶<small>D / →</small></button>
+    <div class="flightpad">
+      <div class="stick" id="stick" role="group" aria-label="ドラッグで8方向に飛行。指を離すと空中停止">
+        <i class="stickRing" aria-hidden="true"></i>
+        <span class="stickDir up" aria-hidden="true">▲</span>
+        <span class="stickDir down" aria-hidden="true">▼</span>
+        <span class="stickDir left" aria-hidden="true">◀</span>
+        <span class="stickDir right" aria-hidden="true">▶</span>
+        <div class="stickKnob" id="stickKnob" aria-hidden="true"><span>✦</span></div>
+      </div>
+      <div class="stickCaption">飛行・停止 <small>WASD / 矢印</small></div>
     </div>
     <div class="attackpad">
       <button data-key="high" class="high" aria-label="山なりツバ"><span>↗</span> 山なり<small>U</small></button>
       <button data-key="normal" class="normal" aria-label="直射ツバ"><span>➜</span> 直射<small>J</small></button>
       <button data-key="low" class="low" aria-label="低射ツバ"><span>↘</span> 低射<small>K</small></button>
-      <button data-key="guard" class="guard" aria-label="ガード"><span>▣</span> ガード<small>L / 後ろ</small></button>
+      <button data-key="guard" class="guard" aria-label="ガード"><span>▣</span> ガード<small>L</small></button>
+      <button data-key="special" class="special" id="special" aria-label="必殺ツバ"><span class="spIcon">✦</span><span class="spLabel">必殺 <strong id="specialName">閃唾</strong></span><small id="specialHint">I / SP40</small></button>
     </div>
   </section>
   <footer><span id="footerHint">1本60秒・2本先取。攻撃はツバだけ。</span><a href="https://github.com/Garashia/parrot-spit-arena">SOURCE</a></footer>
 </main>
-<script type="module" src="./main.js?v=1"></script>
+<script type="module" src="./main.js?v=2"></script>
 </body></html>

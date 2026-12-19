@@ -36,3 +36,87 @@ footer{display:flex;justify-content:space-between;gap:6px;font-size:11px;color:#
 
 .signal small:empty{display:none}
 @media(max-width:570px) and (orientation:portrait){.overlay:has(#moveList:not([hidden])){position:fixed;z-index:10;padding:12px}.overlay:has(#moveList:not([hidden])) .dialog{max-height:90dvh;width:min(100%,440px);padding:16px}.overlay:has(#moveList:not([hidden])) .dialog p{font-size:13px}.overlay:has(#moveList:not([hidden])) .dialog h2{font-size:22px}}
+
+/* AIR edition: one large 8-direction stick and five action buttons. */
+.spitMeter{display:flex;gap:5px;align-items:center;font:700 10px monospace;color:#8cdadb;min-width:0;line-height:12px;margin:2px 0}
+.spitMeter span{font-size:9px;flex:none}
+.spitMeter strong{width:22px;text-align:right;flex:none}
+.meterTrack{height:6px;min-width:0;flex:1;background:#172f40;box-shadow:0 0 0 1px #476d7b;overflow:hidden}
+.meterTrack i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#74c9d3,#b5eff0);box-shadow:inset -1px 0 #fff}
+.right .meterTrack i{margin-left:auto}
+.spitMeter:has(.meterTrack.ready){color:#b8f9e7}
+.meterTrack.ready i{background:linear-gradient(90deg,#43bfb5,#d8fff0)}
+.controls{align-items:center;gap:16px}
+.flightpad{display:flex;width:min(41%,240px);flex-direction:column;align-items:center;justify-content:center;gap:4px;flex-shrink:0;min-width:0}
+.stick{position:relative;aspect-ratio:1;width:min(100%,160px);background:radial-gradient(circle,#2c404c 0 40%,#172b35 41% 71%,#4b656c 72%);border:2px solid #526d73;border-radius:50%;box-shadow:inset 0 0 0 5px #14232c,0 3px #080f14;touch-action:none;cursor:grab;-webkit-touch-callout:none}
+.stick:active{cursor:grabbing}
+.stickRing{position:absolute;inset:18%;border:1px solid #627a7f77;border-radius:50%;pointer-events:none}
+.stickDir{position:absolute;font-size:16px;color:#aac4c2;font-weight:900;line-height:1;pointer-events:none}
+.stickDir.up{top:7%;left:50%;transform:translateX(-50%)}
+.stickDir.down{bottom:7%;left:50%;transform:translateX(-50%)}
+.stickDir.left{left:7%;top:50%;transform:translateY(-50%)}
+.stickDir.right{right:7%;top:50%;transform:translateY(-50%)}
+.stickDir.held{color:#fff0b5;text-shadow:0 0 8px #ffdf87}
+.stickKnob{position:absolute;left:50%;top:50%;width:37%;height:37%;border:2px solid #96bfb7;border-bottom:4px solid #3b726d;border-radius:50%;box-shadow:0 2px 7px #0009;background:linear-gradient(145deg,#638a87,#2d5659);display:grid;place-items:center;color:#d7eee4;transform:translate(-50%,-50%) translate(var(--dx,0px),var(--dy,0px));pointer-events:none}
+.stick.active .stickKnob{filter:brightness(1.28);border-color:#baf4e3}
+.stickCaption{text-align:center;font-size:11px;color:#d0dfd7;font-weight:700;line-height:1.2}
+.stickCaption small{display:block;font:700 9px monospace;color:#8aaab0;margin-top:2px}
+.attackpad{width:min(55%,350px);grid-template-rows:repeat(2,minmax(49px,56px)) minmax(46px,52px)}
+.attackpad button.special{grid-column:1/-1;background:#234b5d;border-color:#65acbb;border-bottom-color:#376775;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:5px;text-align:left;padding:5px 10px;min-height:46px;color:#b8efed}
+.attackpad .special.ready{background:linear-gradient(100deg,#295663,#286352);border-color:#a3e8d4;color:#f4ffdf}
+.attackpad .special .spIcon{font-size:23px;color:#ffe8a3;line-height:1}
+.attackpad .special .spLabel{font-size:12px;white-space:nowrap}
+.attackpad .special strong{font-size:15px;margin-left:5px}
+.attackpad .special small{color:inherit;font-size:10px}
+@media(max-width:570px){
+  .controls{gap:9px}
+  .flightpad{width:42%}
+  .stick{width:min(100%,148px)}
+  .attackpad{width:55%;grid-template-rows:repeat(2,53px) 49px;gap:6px}
+  .attackpad button{font-size:12px}
+  .attackpad .special{padding:4px 6px;gap:4px}
+  .attackpad .special .spLabel{font-size:11px}
+  .attackpad .special strong{font-size:14px;margin-left:2px}
+  .attackpad .special small{font-size:9px}
+  .stickDir{font-size:14px}
+  .spitMeter{gap:3px;font-size:9px}
+  .meterTrack{height:5px}
+  .spitMeter strong{width:18px}
+}
+@media(max-height:600px) and (orientation:landscape){
+  .cabinet.playing{width:min(100%,1200px);grid-template-columns:minmax(100px,19%) minmax(0,1fr) minmax(123px,24%);gap:6px}
+  .cabinet.playing .top,.cabinet.playing footer{grid-column:1/-1}
+  .cabinet.playing .arena{grid-area:2/2;align-self:center}
+  .cabinet.playing .screen{max-height:calc(100dvh - 133px)}
+  .cabinet.playing .controls:not([hidden]){display:contents}
+  .cabinet.playing .flightpad{grid-area:2/1;width:100%;align-self:center}
+  .cabinet.playing .attackpad{grid-area:2/3;width:100%;align-self:center;gap:5px;grid-template-rows:repeat(2,minmax(44px,11dvh)) minmax(44px,11dvh)}
+  .cabinet.playing .attackpad button{font-size:11px;min-height:44px}
+  .cabinet.playing .attackpad .special{padding:4px}
+  .cabinet.playing .attackpad .special .spIcon{font-size:17px}
+  .cabinet.playing .attackpad .special strong{font-size:12px}
+  .cabinet.playing .attackpad .special small{font-size:9px}
+  .cabinet.playing .stick{width:min(100%,152px);touch-action:none}
+  .cabinet.playing .stickCaption{font-size:10px}
+  .cabinet.playing .matchHud{gap:4px;grid-template-columns:minmax(0,1fr) 43px minmax(0,1fr)}
+  .cabinet.playing .matchHud .identity b{font-size:10px}
+  .cabinet.playing .clock strong{font-size:27px}
+  .cabinet.playing .clock small{font-size:8px}
+  .cabinet.playing .hp{height:12px;margin:3px 0}
+  .cabinet.playing .ticks{min-height:13px;font-size:9px}
+  .cabinet.playing .ticks span[id^="wins"]{font-size:14px}
+  .cabinet.playing .spitMeter{margin:1px 0}
+  .cabinet.playing .lower #location{display:none}
+  .cabinet.playing .lower{justify-content:center}
+}
+@media(max-width:900px){
+  .overlay:has(#moveList:not([hidden])){position:fixed;z-index:10;padding:12px}
+  .overlay:has(#moveList:not([hidden])) .dialog{max-height:90dvh;width:min(100%,480px);padding:14px}
+  .overlay:has(#moveList:not([hidden])) .dialog p{font-size:13px}
+}
+@media(max-width:365px),(max-height:600px) and (orientation:landscape){
+  .attackpad button.special{grid-template-columns:24px 1fr;grid-template-rows:1fr auto;column-gap:4px;row-gap:0;padding:4px 5px;justify-content:center}
+  .attackpad .special .spIcon{grid-row:1/3;text-align:center}
+  .attackpad .special .spLabel,.attackpad .special small{grid-column:2;text-align:center}
+  .attackpad .special small{line-height:1}
+}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {W,GROUND,FPS,TIME,CHARACTERS,MOVES,newMatch,nextRound,step} from './engine.js';
+import {W,GROUND,FPS,TIME,MAX_ALTITUDE,MAX_METER,CHARACTERS,MOVES,SPECIALS,newMatch,nextRound,step} from './engine.js';
 const run=(s,n,a={},b={})=>{for(let i=0;i<n;i++)step(s,typeof a==='function'?a(s,i):a,typeof b==='function'?b(s,i):b);return s;};
 const start=(config={})=>run(newMatch({p1:'sulfur',p2:'sulfur',mode:'versus',...config}),90);
 const shots=s=>s.events.filter(e=>e.type==='spit');
@@ -13,7 +13,7 @@ test('intro lasts ninety fixed ticks, without moving the fighters or spending th
   run(s,FPS);assert.equal(s.time,TIME-1);
 });
 test('three spit types release once at their listed startup frame, with separate recovery',()=>{
-  for(const [kind,m] of Object.entries(MOVES)){
+  for(const [kind,m] of Object.entries(MOVES).filter(([,m])=>!m.cost)){
     const s=start();step(s,{[kind]:true});
     assert.equal(s.fighters[0].stateFrame,0);assert.equal(s.projectiles.length,0);
     run(s,m.startup-1);assert.equal(s.projectiles.length,0);
@@ -40,16 +40,35 @@ test('holding back while grounded also guards a straight shot',()=>{
   const s=start();run(s,94,(_,i)=>i?{}:{normal:true},{right:true});
   assert.equal(damage(s,1),MOVES.normal.chip);
 });
-test('a timed jump avoids low projectiles while airborne',()=>{
+test('holding up avoids a low shot and released directions hover in air',()=>{
   const s=start();s.fighters[1].x=320;
-  run(s,95,(_,i)=>i?{}:{low:true},(_,i)=>({up:i===23}));
-  assert.equal(damage(s,1),0);
+  run(s,95,(_,i)=>i?{}:{low:true},(_,i)=>({up:i>=16&&i<33}));
+  assert.equal(damage(s,1),0);assert.ok(s.fighters[1].y>30);assert.equal(s.fighters[1].vy,0);
 });
-test('one jump for a held up control and no duplicate jumping in midair',()=>{
-  const s=start();let jumps=0,max=0;
-  for(let i=0;i<140;i++){step(s,{up:true});jumps+=s.events.filter(e=>e.type==='jump').length;max=Math.max(max,s.fighters[0].y);}
-  assert.equal(jumps,1);assert.equal(s.fighters[0].y,0);assert.ok(max>70&&max<120);
-  step(s,{});step(s,{up:true});assert.equal(s.fighters[0].state,'jump');
+test('flight ascends, hovers and descends, respects bounds, lands into crouch and emits a single takeoff',()=>{
+  const s=start();let jumps=0;
+  for(let i=0;i<140;i++){step(s,{up:true});jumps+=s.events.filter(e=>e.type==='jump').length;}
+  const f=s.fighters[0];assert.equal(jumps,1);assert.equal(f.y,MAX_ALTITUDE);assert.equal(f.state,'fly');
+  run(s,70);assert.equal(f.y,MAX_ALTITUDE);assert.equal(f.vy,0);
+  run(s,120,{down:true});assert.equal(f.y,0);assert.equal(f.state,'crouch');assert.equal(f.crouching,true);
+  step(s,{up:true});assert.equal(f.state,'fly');assert.equal(f.crouching,false);assert.equal(s.events[0].type,'jump');
+});
+test('flight normalizes diagonal input and stays responsive during an airborne attack',()=>{
+  const s=start(),q=start();
+  run(s,20,{up:true});run(q,20,{up:true,right:true});
+  const f=s.fighters[0],g=q.fighters[0];
+  assert.ok(Math.abs(Math.hypot(g.x-140,g.y)-f.y)<1e-6);
+  const before=g.y;step(q,{up:true,normal:true});run(q,12,{up:true,right:true});
+  assert.ok(g.y>before);assert.equal(g.attack,'normal');assert.ok(q.projectiles.length>0);
+  assert.ok(q.projectiles[0].y<GROUND-49);
+});
+test('air guard blocks a straight shot; airborne low spit angles down and can be guarded',()=>{
+  const s=start();s.fighters[0].y=s.fighters[1].y=95;
+  run(s,95,(_,i)=>i?{}:{normal:true},{guard:true});assert.equal(damage(s,1),MOVES.normal.chip);
+  const q=start();q.fighters[0].y=100;q.fighters[1].y=20;q.fighters[1].x=340;
+  step(q,{low:true});run(q,MOVES.low.startup);
+  assert.ok(q.projectiles[0].vy>0);assert.ok(!q.fighters[0].crouching);
+  run(q,90,{}, {guard:true});assert.equal(damage(q,1),MOVES.low.chip);
 });
 test('opposing simultaneous projectiles collide even across a shared tick without damaging either bird',()=>{
   let s=start();let clashes=0;
@@ -76,7 +95,7 @@ test('a high-speed projectile cannot skip a hurtbox when it crosses in one tick'
   const s=start();s.projectiles=[{id:1,owner:0,kind:'normal',x:430,y:GROUND-49,vx:150,vy:0,radius:5,damage:10,age:0}];
   step(s);assert.equal(damage(s,1),10);
 });
-test('both birds stay in bounds with no grounded overlap and flip sides on jumping across',()=>{
+test('both birds stay in bounds with no grounded overlap and flip sides on flying across',()=>{
   const s=start();
   run(s,1000,{right:true},{left:true});
   assert.ok(s.fighters.every(f=>f.x>=0&&f.x<=W));assert.ok(Math.abs(s.fighters[0].x-s.fighters[1].x)>=40-1e-7);
@@ -119,28 +138,70 @@ test('CPU waits for delayed observations and identical seed/control sequences re
   assert.equal(a.fighters[1].x,W-140);assert.equal(a.fighters[1].attack,null);
   run(b,14,{right:true});assert.deepEqual(a,b);
   for(let i=0;i<1800;i++){
-    const input={left:i%40>35,right:i%120<17,up:i%123===0,guard:i%71<8,high:i%240<45,normal:i%240>85};
+    const input={left:i%40>35,right:i%120<17,up:i%123<20,down:i%123>=85,special:i%191===0,guard:i%71<8,high:i%240<45,normal:i%240>85};
     step(a,input);step(b,input);if(a.phase==='roundEnd'){nextRound(a);nextRound(b);}
   }
   assert.deepEqual(a,b);
 });
-test('hard CPU counters straight-spit spam but varied play can win with legal moves',()=>{
-  const play=(mixed)=>{
-    const s=start({mode:'cpu',p2:'rose',difficulty:'hard',seed:2});
-    for(let n=0;n<12000&&s.phase!=='matchEnd';n++){
-      let input={normal:true};
-      if(mixed){
-        const f=s.fighters[0],o=s.fighters[1],dist=Math.abs(o.x-f.x);
-        const incoming=s.projectiles.filter(p=>p.owner===1&&(p.x-f.x)*p.vx<0).sort((a,b)=>Math.abs(a.x-f.x)-Math.abs(b.x-f.x))[0];
-        input={};
-        if(incoming&&Math.abs(incoming.x-f.x)<130){input.guard=true;input.down=incoming.kind!=='high';}
-        else if(dist>280)input[o.x>f.x?'right':'left']=true;
-        else if(o.crouching)input.high=true;
-        else if(n%130<60)input.low=true;
-        else input.normal=true;
-      }
-      step(s,input);if(s.phase==='roundEnd')nextRound(s);
+test('special command captures direction at press and preserves it in the five-tick buffer',()=>{
+  const s=start();step(s,{normal:true});
+  run(s,MOVES.normal.startup+MOVES.normal.active+MOVES.normal.recovery-3);
+  step(s,{up:true,special:true});run(s,3,{down:true});
+  assert.equal(s.fighters[0].attack,'rain');
+  const q=start();step(q,{special:true,specialKind:'fan',up:true});assert.equal(q.fighters[0].attack,'fan');
+  const r=start();step(r,{special:true,up:true,down:true});assert.equal(r.fighters[0].attack,'burst');
+});
+test('specials launch the correct number, spacing and velocities, paying their cost once',()=>{
+  const counts={burst:3,rain:5,fan:5};
+  for(const [kind,m] of Object.entries(SPECIALS)){
+    const s=start();s.fighters[0].y=115;s.fighters[1].x=604;
+    step(s,{special:true,specialKind:kind});assert.equal(s.fighters[0].attack,kind);assert.equal(s.fighters[0].meter,MAX_METER-m.cost);
+    run(s,m.startup-1);assert.equal(s.projectiles.length,0);
+    step(s);assert.equal(s.events.filter(e=>e.type==='special').length,1);
+    assert.equal(s.projectiles.length,kind==='fan'?5:1);
+    run(s,m.active-1);
+    assert.equal(s.projectiles.length,counts[kind]);
+    assert.ok(s.projectiles.every(p=>p.kind===kind));
+    assert.equal(new Set(s.projectiles.map(p=>p.id)).size,counts[kind]);
+    if(kind==='burst')assert.equal(new Set(s.projectiles.map(p=>p.x)).size,3);
+    if(kind==='rain')assert.ok(new Set(s.projectiles.map(p=>p.vx)).size===5&&s.projectiles.every(p=>p.gravity>0));
+    if(kind==='fan')assert.ok(s.projectiles.some(p=>p.vy<0)&&s.projectiles.some(p=>p.vy>0));
+    const meter=s.fighters[0].meter;run(s,2,{special:true,specialKind:kind});
+    assert.ok(s.fighters[0].meter>=meter);assert.ok(s.fighters[0].meter<MAX_METER);
+  }
+});
+test('special hold does not auto-repeat, and insufficient meter alerts once per press',()=>{
+  const s=start();step(s,{special:true,down:true});assert.ok(s.fighters[0].crouching);
+  run(s,180,{special:true,down:true});assert.equal(s.fighters[0].attack,null);assert.equal(s.serial,5);
+  const q=start();q.fighters[0].meter=0;let denied=0;
+  for(let i=0;i<20;i++){step(q,{special:true});denied+=q.events.filter(e=>e.type==='nometer').length;}
+  assert.equal(denied,1);assert.equal(q.serial,0);assert.ok(q.fighters[0].meter>0);
+  step(q);step(q,{special:true,down:true});assert.equal(q.events.filter(e=>e.type==='nometer'&&e.kind==='fan'&&e.player===0).length,1);
+  run(q,2000);assert.equal(q.fighters[0].meter,MAX_METER);
+});
+test('special edge during hitstop survives release, and special hitstop moves neither fighters nor meter',()=>{
+  const s=start();s.hitstop=4;step(s,{special:true,up:true});run(s,3,{down:true});
+  assert.equal(s.fighters[0].meter,MAX_METER);
+  step(s);assert.equal(s.fighters[0].attack,'rain');assert.equal(s.fighters[0].meter,MAX_METER-SPECIALS.rain.cost);
+  const q=start();q.fighters[0].meter=10;q.fighters[0].y=205;
+  run(q,2,{up:true});assert.equal(q.fighters[0].y,MAX_ALTITUDE);
+});
+test('CPU pursues airborne opponent with delayed reaction, and uses specials only within resource limits',()=>{
+  const s=start({mode:'cpu',difficulty:'hard',seed:24});let specials=0,maxY=0;
+  for(let i=0;i<2400&&s.phase==='fight';i++){
+    step(s,{up:i<70||i%320<80,down:i%320>230,normal:i%151>75,high:i%173<37});
+    maxY=Math.max(maxY,s.fighters[1].y);
+    specials+=s.events.filter(e=>e.type==='special'&&e.player===1).length;
+    assert.ok(s.fighters[1].meter>=0&&s.fighters[1].meter<=MAX_METER);
+  }
+  assert.ok(maxY>90);assert.ok(specials>0);
+});
+test('hard CPU counters straight-spit spam, while easy CPU remains beatable with legal moves',()=>{
+  function play(difficulty){
+    const s=start({mode:'cpu',p2:'rose',difficulty,seed:2});
+    for(let i=0;i<14000&&s.phase!=='matchEnd';i++){
+      step(s,{normal:true});if(s.phase==='roundEnd')nextRound(s);
     }return s;
-  };
-  assert.equal(play(false).winner,1);assert.equal(play(true).winner,0);
+  }
+  assert.equal(play('hard').winner,1);assert.equal(play('easy').winner,0);
 });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {SAMPLE_RATE, synthesizeSound, soundCues, createSoundMixer, playSound, playSounds} from './sound.js';
 
 test('all original cues are finite, smoothly ended, and below peak headroom', () => {
-  const names = ['spit','spitLow','spitHigh','hit','block','clash','jump','charge','ko','round','roundEnd','select','win'];
+  const names = ['spit','spitLow','spitHigh','burst','fan','rain','hit','block','clash','jump','takeoff','dry','charge','ko','round','roundEnd','select','win'];
   const signatures = new Set();
   for (const name of names) {
     const clip = synthesizeSound(name);
@@ -33,6 +33,10 @@ test('dense simultaneous combat sounds are reduced and projectile variants separ
   assert.deepEqual(soundCues(events), ['hit','block','clash','spitHigh']);
   assert.deepEqual(soundCues([{type:'hit'}, {type:'ko'}, {type:'win'}, {type:'clash'}]), ['ko','win']);
   assert.deepEqual(soundCues([{type:'spit',kind:'normal'}, {type:'spit',kind:'low'}, {type:'spit',kind:'high'}]), ['spit','spitLow','spitHigh']);
+  assert.deepEqual(soundCues([{type:'spit',kind:'burst'}, {type:'spit',kind:'fan'}, {type:'spit',kind:'rain'}]), ['burst','fan','rain']);
+  assert.deepEqual(soundCues([{type:'special',kind:'burst'}, {type:'special',kind:'fan'}, {type:'special',kind:'rain'}, {type:'spit',kind:'rain'}]), ['burst','fan','rain']);
+  assert.deepEqual(soundCues([{type:'jump'},{type:'nometer'},{type:'dry'}]), ['takeoff','dry']);
+  assert.deepEqual(soundCues(['fan','rain','takeoff','burst','fan','rain']), ['fan','rain','takeoff','burst']);
   assert.deepEqual(soundCues(['jump','attack','spit','spit']), ['jump','spit']);
   assert.equal(playSound('spit'), false);
   playSounds(events);
@@ -85,4 +89,30 @@ test('mixer is muted initially and throttles rapid variants with reusable buffer
   assert.equal(mixer.play('hit'),false);
   assert.equal(sources[0].stopAt,undefined);
   assert.ok(sources.slice(1).every(s => Math.abs(s.stopAt - (ctx.currentTime + .012)) < 1e-7));
+});
+
+test('one rain cue covers staggered projectile launches and dense action reserves match-result voices', () => {
+  const {ctx,sources} = audioMock();
+  const mixer = createSoundMixer(ctx);
+  mixer.setEnabled(true);
+  assert.equal(mixer.play('rain'),true);
+  ctx.currentTime += .075;
+  for (let i=0; i<4; i++) assert.equal(mixer.play('rain'),false);
+  assert.ok(mixer.play('burst'));
+  assert.ok(mixer.play('fan'));
+  assert.ok(mixer.play('takeoff'));
+  assert.ok(mixer.play('hit'));
+  assert.equal(mixer.play('block'), false);
+  assert.equal(sources.length,5);
+  assert.ok(mixer.play('ko'));
+  assert.ok(mixer.play('win',.32));
+  assert.equal(sources.length,7);
+  assert.equal(mixer.play('round'),false);
+  sources[0].onended();
+  assert.equal(mixer.play('block'),false);
+  sources[1].onended();
+  sources[2].onended();
+  ctx.currentTime += .45;
+  assert.ok(mixer.play('rain'));
+  assert.equal(sources.length,8);
 });
