@@ -60,3 +60,9 @@ Node.jsがあれば `npm test` で戦闘・音響・スティックのテスト�
 - [GameFAQs — UMvC3 Dr. Doom guide (community-authored)](https://gamefaqs.gamespot.com/xbox360/637241-ultimate-marvel-vs-capcom-3/faqs/65568)
 
 参考資料の一般的な戦闘設計・飛び道具の使い分け・入力設計の知見を参照しました。既存作品のキャラクター・素材・ステージ・音楽等は使用していません。
+
+## 制作について / AI-generated project
+
+本プロジェクトは、Garashia の指示に基づき、ChatGPT（OpenAI）が生成・実装しました。
+
+This project was generated and developed by ChatGPT (OpenAI) following Garashia's directions.
